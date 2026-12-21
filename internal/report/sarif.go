@@ -95,7 +95,8 @@ type sarifResult struct {
 }
 
 type sarifResultProperties struct {
-	SecuritySeverity string `json:"security-severity,omitempty"`
+	SecuritySeverity string             `json:"security-severity,omitempty"`
+	Evidence         []finding.Evidence `json:"evidence,omitempty"`
 }
 
 type sarifLocation struct {
@@ -239,6 +240,7 @@ func (r *SARIFReporter) buildResult(
 		},
 		Properties: sarifResultProperties{
 			SecuritySeverity: r.severityToScore(f.Severity),
+			Evidence:         f.Evidence,
 		},
 	}
 
@@ -293,6 +295,9 @@ func (r *SARIFReporter) buildURI(f *finding.Finding) string {
 }
 
 func (r *SARIFReporter) fingerprint(f *finding.Finding) string {
+	if f.HasOccurrenceIdentity() {
+		return f.ID
+	}
 	data := f.RuleID + "|" + string(f.Target.Type) + "|" + f.Target.Name
 	if f.Location != nil {
 		data += fmt.Sprintf("|%s:%d", f.Location.Path, f.Location.Line)

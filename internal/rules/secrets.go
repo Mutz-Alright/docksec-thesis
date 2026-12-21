@@ -67,6 +67,8 @@ type SecretPattern struct {
 	Type        SecretType
 	Pattern     *regexp.Regexp
 	Description string
+	// SpanGroup is a 1-based secret-value capture index; 0 uses the full match.
+	SpanGroup int
 }
 
 var SecretPatterns = []SecretPattern{
@@ -84,6 +86,7 @@ var SecretPatterns = []SecretPattern{
 			`(?i)aws_?secret_?access_?key\s*[=:]\s*['"]?([A-Za-z0-9/+=]{40})['"]?`,
 		),
 		Description: "AWS Secret Access Key",
+		SpanGroup:   1,
 	},
 	{
 		Type: SecretTypeAWSKey,
@@ -91,6 +94,7 @@ var SecretPatterns = []SecretPattern{
 			`(?i)aws_?session_?token\s*[=:]\s*['"]?([A-Za-z0-9/+=]{100,})['"]?`,
 		),
 		Description: "AWS Session Token",
+		SpanGroup:   1,
 	},
 
 	// ==================== GCP ====================
@@ -128,6 +132,7 @@ var SecretPatterns = []SecretPattern{
 			`(?i)azure[_-]?(storage[_-]?)?key\s*[=:]\s*['"]?([A-Za-z0-9+/=]{88})['"]?`,
 		),
 		Description: "Azure Key in variable",
+		SpanGroup:   2,
 	},
 	{
 		Type: SecretTypeAzureKey,
@@ -151,6 +156,7 @@ var SecretPatterns = []SecretPattern{
 			`(?i)github[_-]?token\s*[=:]\s*['"]?([A-Za-z0-9_]{36,255})['"]?`,
 		),
 		Description: "GitHub Token in variable",
+		SpanGroup:   1,
 	},
 	{
 		Type: SecretTypeGitHub,
@@ -219,6 +225,7 @@ var SecretPatterns = []SecretPattern{
 			`(?i)twilio[_-]?(auth[_-]?token|api[_-]?key)\s*[=:]\s*['"]?([A-Za-z0-9]{32})['"]?`,
 		),
 		Description: "Twilio Auth Token or API Key",
+		SpanGroup:   2,
 	},
 	{
 		Type:        SecretTypeTwilio,
@@ -351,6 +358,7 @@ var SecretPatterns = []SecretPattern{
 			`(?i)DD_API_KEY\s*[=:]\s*['"]?([a-f0-9]{32})['"]?`,
 		),
 		Description: "Datadog API Key",
+		SpanGroup:   1,
 	},
 	{
 		Type: SecretTypeAPIKey,
@@ -358,6 +366,7 @@ var SecretPatterns = []SecretPattern{
 			`(?i)DD_APP_KEY\s*[=:]\s*['"]?([a-f0-9]{40})['"]?`,
 		),
 		Description: "Datadog Application Key",
+		SpanGroup:   1,
 	},
 
 	// ==================== PagerDuty ====================
@@ -372,6 +381,7 @@ var SecretPatterns = []SecretPattern{
 			`(?i)pagerduty[_-]?api[_-]?key\s*[=:]\s*['"]?([A-Za-z0-9\-_+]{20,})['"]?`,
 		),
 		Description: "PagerDuty API Key",
+		SpanGroup:   1,
 	},
 
 	// ==================== Heroku ====================
@@ -381,6 +391,7 @@ var SecretPatterns = []SecretPattern{
 			`(?i)heroku[_-]?api[_-]?key\s*[=:]\s*['"]?([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})['"]?`,
 		),
 		Description: "Heroku API Key",
+		SpanGroup:   1,
 	},
 	{
 		Type: SecretTypeAPIKey,
@@ -388,6 +399,7 @@ var SecretPatterns = []SecretPattern{
 			`(?i)HEROKU_API_KEY\s*[=:]\s*['"]?([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})['"]?`,
 		),
 		Description: "Heroku API Key Variable",
+		SpanGroup:   1,
 	},
 
 	// ==================== DigitalOcean ====================
@@ -402,6 +414,7 @@ var SecretPatterns = []SecretPattern{
 			`(?i)digitalocean[_-]?token\s*[=:]\s*['"]?([a-f0-9]{64})['"]?`,
 		),
 		Description: "DigitalOcean Token Variable",
+		SpanGroup:   1,
 	},
 
 	// ==================== Linode ====================
@@ -411,6 +424,7 @@ var SecretPatterns = []SecretPattern{
 			`(?i)linode[_-]?token\s*[=:]\s*['"]?([a-f0-9]{64})['"]?`,
 		),
 		Description: "Linode API Token",
+		SpanGroup:   1,
 	},
 
 	// ==================== Vultr ====================
@@ -420,6 +434,7 @@ var SecretPatterns = []SecretPattern{
 			`(?i)vultr[_-]?api[_-]?key\s*[=:]\s*['"]?([A-Z0-9]{36})['"]?`,
 		),
 		Description: "Vultr API Key",
+		SpanGroup:   1,
 	},
 
 	// ==================== Oracle Cloud ====================
@@ -429,6 +444,7 @@ var SecretPatterns = []SecretPattern{
 			`(?i)oci[_-]?api[_-]?key\s*[=:]\s*['"]?([A-Za-z0-9+/=]{200,})['"]?`,
 		),
 		Description: "Oracle Cloud Infrastructure API Key",
+		SpanGroup:   1,
 	},
 
 	// ==================== IBM Cloud ====================
@@ -438,6 +454,7 @@ var SecretPatterns = []SecretPattern{
 			`(?i)ibm[_-]?cloud[_-]?api[_-]?key\s*[=:]\s*['"]?([A-Za-z0-9\-_]{44})['"]?`,
 		),
 		Description: "IBM Cloud API Key",
+		SpanGroup:   1,
 	},
 
 	// ==================== Alibaba Cloud ====================
@@ -452,6 +469,7 @@ var SecretPatterns = []SecretPattern{
 			`(?i)alibaba[_-]?access[_-]?key[_-]?secret\s*[=:]\s*['"]?([A-Za-z0-9]{30})['"]?`,
 		),
 		Description: "Alibaba Cloud Access Key Secret",
+		SpanGroup:   1,
 	},
 
 	// ==================== CircleCI ====================
@@ -461,6 +479,7 @@ var SecretPatterns = []SecretPattern{
 			`(?i)circle[_-]?token\s*[=:]\s*['"]?([a-f0-9]{40})['"]?`,
 		),
 		Description: "CircleCI Personal API Token",
+		SpanGroup:   1,
 	},
 	{
 		Type: SecretTypeAPIKey,
@@ -468,6 +487,7 @@ var SecretPatterns = []SecretPattern{
 			`(?i)CIRCLE_TOKEN\s*[=:]\s*['"]?([a-f0-9]{40})['"]?`,
 		),
 		Description: "CircleCI Token Variable",
+		SpanGroup:   1,
 	},
 
 	// ==================== Travis CI ====================
@@ -477,6 +497,7 @@ var SecretPatterns = []SecretPattern{
 			`(?i)travis[_-]?token\s*[=:]\s*['"]?([A-Za-z0-9\-_]{22})['"]?`,
 		),
 		Description: "Travis CI API Token",
+		SpanGroup:   1,
 	},
 	{
 		Type: SecretTypeAPIKey,
@@ -484,6 +505,7 @@ var SecretPatterns = []SecretPattern{
 			`(?i)TRAVIS_TOKEN\s*[=:]\s*['"]?([A-Za-z0-9\-_]{22})['"]?`,
 		),
 		Description: "Travis CI Token Variable",
+		SpanGroup:   1,
 	},
 
 	// ==================== Buildkite ====================
@@ -493,6 +515,7 @@ var SecretPatterns = []SecretPattern{
 			`(?i)buildkite[_-]?token\s*[=:]\s*['"]?([a-f0-9]{40})['"]?`,
 		),
 		Description: "Buildkite API Token",
+		SpanGroup:   1,
 	},
 
 	// ==================== Drone ====================
@@ -502,6 +525,7 @@ var SecretPatterns = []SecretPattern{
 			`(?i)drone[_-]?token\s*[=:]\s*['"]?([A-Za-z0-9]{32})['"]?`,
 		),
 		Description: "Drone CI Token",
+		SpanGroup:   1,
 	},
 
 	// ==================== TeamCity ====================
@@ -511,6 +535,7 @@ var SecretPatterns = []SecretPattern{
 			`(?i)teamcity[_-]?token\s*[=:]\s*['"]?([A-Za-z0-9]{20,})['"]?`,
 		),
 		Description: "TeamCity Access Token",
+		SpanGroup:   1,
 	},
 
 	// ==================== Bamboo ====================
@@ -520,6 +545,7 @@ var SecretPatterns = []SecretPattern{
 			`(?i)bamboo[_-]?api[_-]?token\s*[=:]\s*['"]?([A-Za-z0-9]{20,})['"]?`,
 		),
 		Description: "Bamboo API Token",
+		SpanGroup:   1,
 	},
 
 	// ==================== Discord ====================
@@ -568,6 +594,7 @@ var SecretPatterns = []SecretPattern{
 			`(?i)paypal[_-]?client[_-]?secret\s*[=:]\s*['"]?([A-Za-z0-9\-_]{64})['"]?`,
 		),
 		Description: "PayPal Client Secret",
+		SpanGroup:   1,
 	},
 	{
 		Type:        SecretTypeAPIKey,
@@ -594,6 +621,7 @@ var SecretPatterns = []SecretPattern{
 			`(?i)braintree[_-]?(access[_-]?token|private[_-]?key)\s*[=:]\s*['"]?([a-z0-9]{32})['"]?`,
 		),
 		Description: "Braintree Access Token",
+		SpanGroup:   2,
 	},
 
 	// ==================== Authorize.net ====================
@@ -603,6 +631,7 @@ var SecretPatterns = []SecretPattern{
 			`(?i)authorize[_-]?net[_-]?transaction[_-]?key\s*[=:]\s*['"]?([A-Za-z0-9]{16})['"]?`,
 		),
 		Description: "Authorize.net Transaction Key",
+		SpanGroup:   1,
 	},
 
 	// ==================== Postmark ====================
@@ -619,6 +648,7 @@ var SecretPatterns = []SecretPattern{
 			`(?i)postmark[_-]?api[_-]?token\s*[=:]\s*['"]?([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})['"]?`,
 		),
 		Description: "Postmark API Token",
+		SpanGroup:   1,
 	},
 
 	// ==================== SparkPost ====================
@@ -628,6 +658,7 @@ var SecretPatterns = []SecretPattern{
 			`(?i)sparkpost[_-]?api[_-]?key\s*[=:]\s*['"]?([a-f0-9]{40})['"]?`,
 		),
 		Description: "SparkPost API Key",
+		SpanGroup:   1,
 	},
 
 	// ==================== Amazon SES ====================
@@ -637,6 +668,7 @@ var SecretPatterns = []SecretPattern{
 			`(?i)ses[_-]?smtp[_-]?password\s*[=:]\s*['"]?([A-Za-z0-9+/=]{44})['"]?`,
 		),
 		Description: "Amazon SES SMTP Password",
+		SpanGroup:   1,
 	},
 
 	// ==================== New Relic ====================
@@ -656,6 +688,7 @@ var SecretPatterns = []SecretPattern{
 			`(?i)new[_-]?relic[_-]?license[_-]?key\s*[=:]\s*['"]?([a-f0-9]{40})['"]?`,
 		),
 		Description: "New Relic License Key",
+		SpanGroup:   1,
 	},
 
 	// ==================== Splunk ====================
@@ -665,6 +698,7 @@ var SecretPatterns = []SecretPattern{
 			`(?i)splunk[_-]?token\s*[=:]\s*['"]?([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})['"]?`,
 		),
 		Description: "Splunk Authentication Token",
+		SpanGroup:   1,
 	},
 	{
 		Type:        SecretTypeAPIKey,
@@ -679,6 +713,7 @@ var SecretPatterns = []SecretPattern{
 			`(?i)sumo[_-]?logic[_-]?access[_-]?(id|key)\s*[=:]\s*['"]?([A-Za-z0-9]{14,20})['"]?`,
 		),
 		Description: "Sumo Logic Access ID/Key",
+		SpanGroup:   2,
 	},
 
 	// ==================== Elastic ====================
@@ -688,6 +723,7 @@ var SecretPatterns = []SecretPattern{
 			`(?i)elastic[_-]?api[_-]?key\s*[=:]\s*['"]?([A-Za-z0-9\-_=]{100,})['"]?`,
 		),
 		Description: "Elastic API Key",
+		SpanGroup:   1,
 	},
 	{
 		Type: SecretTypeAPIKey,
@@ -695,6 +731,7 @@ var SecretPatterns = []SecretPattern{
 			`(?i)elasticsearch[_-]?password\s*[=:]\s*['"]?([A-Za-z0-9\-_]{20,})['"]?`,
 		),
 		Description: "Elasticsearch Password",
+		SpanGroup:   1,
 	},
 
 	// ==================== Grafana Cloud ====================
@@ -704,6 +741,7 @@ var SecretPatterns = []SecretPattern{
 			`(?i)grafana[_-]?api[_-]?key\s*[=:]\s*['"]?([A-Za-z0-9\-_=]{100,})['"]?`,
 		),
 		Description: "Grafana Cloud API Key",
+		SpanGroup:   1,
 	},
 	{
 		Type:        SecretTypeAPIKey,
@@ -746,6 +784,7 @@ var SecretPatterns = []SecretPattern{
 			`(?i)supabase[_-]?anon[_-]?key\s*[=:]\s*['"]?(eyJ[A-Za-z0-9\-_]+\.[A-Za-z0-9\-_]+\.[A-Za-z0-9\-_]+)['"]?`,
 		),
 		Description: "Supabase Anon Key",
+		SpanGroup:   1,
 	},
 
 	// ==================== Auth0 ====================
@@ -755,6 +794,7 @@ var SecretPatterns = []SecretPattern{
 			`(?i)auth0[_-]?client[_-]?secret\s*[=:]\s*['"]?([A-Za-z0-9\-_]{64})['"]?`,
 		),
 		Description: "Auth0 Client Secret",
+		SpanGroup:   1,
 	},
 	{
 		Type: SecretTypeAPIKey,
@@ -762,6 +802,7 @@ var SecretPatterns = []SecretPattern{
 			`(?i)auth0[_-]?api[_-]?token\s*[=:]\s*['"]?([A-Za-z0-9\-_\.=]{28,})['"]?`,
 		),
 		Description: "Auth0 Management API Token",
+		SpanGroup:   1,
 	},
 
 	// ==================== Okta ====================
@@ -771,6 +812,7 @@ var SecretPatterns = []SecretPattern{
 			`(?i)okta[_-]?api[_-]?token\s*[=:]\s*['"]?([A-Za-z0-9\-_]{42})['"]?`,
 		),
 		Description: "Okta API Token",
+		SpanGroup:   1,
 	},
 	{
 		Type:        SecretTypeAPIKey,
@@ -785,6 +827,7 @@ var SecretPatterns = []SecretPattern{
 			`(?i)firebase[_-]?api[_-]?key\s*[=:]\s*['"]?(AIza[0-9A-Za-z\-_]{35})['"]?`,
 		),
 		Description: "Firebase API Key",
+		SpanGroup:   1,
 	},
 
 	// ==================== Clerk ====================
@@ -844,6 +887,7 @@ var SecretPatterns = []SecretPattern{
 			`(?i)pinecone[_-]?api[_-]?key\s*[=:]\s*['"]?([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})['"]?`,
 		),
 		Description: "Pinecone API Key",
+		SpanGroup:   1,
 	},
 
 	// ==================== Algolia ====================
@@ -853,6 +897,7 @@ var SecretPatterns = []SecretPattern{
 			`(?i)algolia[_-]?admin[_-]?api[_-]?key\s*[=:]\s*['"]?([a-f0-9]{32})['"]?`,
 		),
 		Description: "Algolia Admin API Key",
+		SpanGroup:   1,
 	},
 	{
 		Type: SecretTypeAPIKey,
@@ -876,6 +921,7 @@ var SecretPatterns = []SecretPattern{
 			`(?i)cloudinary[_-]?api[_-]?secret\s*[=:]\s*['"]?([A-Za-z0-9\-_]{27})['"]?`,
 		),
 		Description: "Cloudinary API Secret",
+		SpanGroup:   1,
 	},
 
 	// ==================== Mapbox ====================
@@ -901,6 +947,7 @@ var SecretPatterns = []SecretPattern{
 			`(?i)plaid[_-]?(secret|client_id)\s*[=:]\s*['"]?([a-f0-9]{30})['"]?`,
 		),
 		Description: "Plaid API Secret",
+		SpanGroup:   2,
 	},
 	{
 		Type: SecretTypeAPIKey,
@@ -917,6 +964,7 @@ var SecretPatterns = []SecretPattern{
 			`(?i)bitbucket[_-]?app[_-]?password\s*[=:]\s*['"]?([A-Za-z0-9]{20})['"]?`,
 		),
 		Description: "Bitbucket App Password",
+		SpanGroup:   1,
 	},
 
 	// ==================== Atlassian ====================
@@ -926,6 +974,7 @@ var SecretPatterns = []SecretPattern{
 			`(?i)atlassian[_-]?token\s*[=:]\s*['"]?([A-Za-z0-9]{24})['"]?`,
 		),
 		Description: "Atlassian API Token",
+		SpanGroup:   1,
 	},
 
 	// ==================== Confluent ====================
@@ -935,6 +984,7 @@ var SecretPatterns = []SecretPattern{
 			`(?i)confluent[_-]?cloud[_-]?api[_-]?key\s*[=:]\s*['"]?([A-Z0-9]{16})['"]?`,
 		),
 		Description: "Confluent Cloud API Key",
+		SpanGroup:   1,
 	},
 
 	// ==================== Redis ====================
@@ -956,6 +1006,7 @@ var SecretPatterns = []SecretPattern{
 			`(?i)cloudflare[_-]?api[_-]?key\s*[=:]\s*['"]?([a-f0-9]{37})['"]?`,
 		),
 		Description: "Cloudflare Global API Key",
+		SpanGroup:   1,
 	},
 	{
 		Type: SecretTypeAPIKey,
@@ -963,6 +1014,7 @@ var SecretPatterns = []SecretPattern{
 			`(?i)cloudflare[_-]?api[_-]?token\s*[=:]\s*['"]?([A-Za-z0-9\-_]{40})['"]?`,
 		),
 		Description: "Cloudflare API Token",
+		SpanGroup:   1,
 	},
 
 	// ==================== Sentry ====================
@@ -979,22 +1031,25 @@ var SecretPatterns = []SecretPattern{
 			`(?i)sentry[_-]?auth[_-]?token\s*[=:]\s*['"]?([a-f0-9]{64})['"]?`,
 		),
 		Description: "Sentry Auth Token",
+		SpanGroup:   1,
 	},
 
 	// ==================== Generic High-Entropy Secrets ====================
 	{
 		Type: SecretTypeAPIKey,
 		Pattern: regexp.MustCompile(
-			`(?i)(api[_-]?key|apikey|api[_-]?secret|apisecret)['":\s=]+[A-Za-z0-9\-_]{32,}`,
+			`(?i)(api[_-]?key|apikey|api[_-]?secret|apisecret)['":\s=]+([A-Za-z0-9\-_]{32,})`,
 		),
 		Description: "Generic API Key Pattern",
+		SpanGroup:   2,
 	},
 	{
 		Type: SecretTypePassword,
 		Pattern: regexp.MustCompile(
-			`(?i)(password|passwd|pwd)['":\s=]+[^\s'"]{8,}`,
+			`(?i)(password|passwd|pwd)['":\s=]+([^\s'"]{8,})`,
 		),
 		Description: "Generic Password Pattern",
+		SpanGroup:   2,
 	},
 }
 

@@ -163,7 +163,18 @@ type Finding struct {
 	Remediation string
 	References  []string
 	CISControl  *CISControl
+	Evidence    []Evidence
 	Timestamp   time.Time
+	occurrence  string
+}
+
+type Evidence struct {
+	Kind         string `json:"kind"`
+	Detector     string `json:"detector,omitempty"`
+	SecretType   string `json:"secret_type,omitempty"`
+	LogicalStart int    `json:"logical_start"`
+	LogicalEnd   int    `json:"logical_end"`
+	VariableName string `json:"variable_name,omitempty"`
 }
 
 func New(
@@ -194,6 +205,9 @@ func (f *Finding) generateID() string {
 	if f.Location != nil {
 		data += fmt.Sprintf("|%s:%d", f.Location.Path, f.Location.Line)
 	}
+	if f.occurrence != "" {
+		data += "|" + f.occurrence
+	}
 	hash := sha256.Sum256([]byte(data))
 	return hex.EncodeToString(hash[:8])
 }
@@ -212,6 +226,21 @@ func (f *Finding) WithLocation(loc *Location) *Finding {
 	f.Location = loc
 	f.ID = f.generateID()
 	return f
+}
+
+func (f *Finding) WithOccurrenceIdentity(kind, secretType string, start, end int) *Finding {
+	f.occurrence = fmt.Sprintf("%s|%s|%d|%d", kind, secretType, start, end)
+	f.ID = f.generateID()
+	return f
+}
+
+func (f *Finding) WithEvidence(evidence ...Evidence) *Finding {
+	f.Evidence = evidence
+	return f
+}
+
+func (f *Finding) HasOccurrenceIdentity() bool {
+	return f.occurrence != ""
 }
 
 func (f *Finding) WithRemediation(rem string) *Finding {

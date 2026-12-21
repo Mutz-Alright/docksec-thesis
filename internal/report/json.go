@@ -45,18 +45,19 @@ type jsonSummary struct {
 }
 
 type jsonFinding struct {
-	ID          string        `json:"id"`
-	RuleID      string        `json:"rule_id"`
-	Title       string        `json:"title"`
-	Description string        `json:"description,omitempty"`
-	Severity    string        `json:"severity"`
-	Category    string        `json:"category,omitempty"`
-	Target      jsonTarget    `json:"target"`
-	Location    *jsonLocation `json:"location,omitempty"`
-	Remediation string        `json:"remediation,omitempty"`
-	References  []string      `json:"references,omitempty"`
-	CISControl  *jsonCIS      `json:"cis_control,omitempty"`
-	Timestamp   string        `json:"timestamp"`
+	ID          string             `json:"id"`
+	RuleID      string             `json:"rule_id"`
+	Title       string             `json:"title"`
+	Description string             `json:"description,omitempty"`
+	Severity    string             `json:"severity"`
+	Category    string             `json:"category,omitempty"`
+	Target      jsonTarget         `json:"target"`
+	Location    *jsonLocation      `json:"location,omitempty"`
+	Remediation string             `json:"remediation,omitempty"`
+	References  []string           `json:"references,omitempty"`
+	CISControl  *jsonCIS           `json:"cis_control,omitempty"`
+	Evidence    []finding.Evidence `json:"evidence,omitempty"`
+	Timestamp   string             `json:"timestamp"`
 }
 
 type jsonTarget struct {
@@ -134,6 +135,7 @@ func (r *JSONReporter) convertFinding(f *finding.Finding) jsonFinding {
 		},
 		Remediation: f.Remediation,
 		References:  f.References,
+		Evidence:    f.Evidence,
 		Timestamp:   f.Timestamp.UTC().Format(time.RFC3339),
 	}
 

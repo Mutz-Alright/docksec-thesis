@@ -135,6 +135,21 @@ func (r *TerminalReporter) printFinding(f *finding.Finding) {
 		}
 	}
 
+	for _, evidence := range f.Evidence {
+		detail := evidence.Kind
+		if evidence.SecretType != "" {
+			detail += " " + evidence.SecretType
+		}
+		if evidence.Detector != "" {
+			detail += ": " + evidence.Detector
+		}
+		if evidence.VariableName != "" {
+			detail += " (variable " + evidence.VariableName + ")"
+		}
+		r.print(colorGray, "           ")
+		r.printLine(colorGray, "Evidence: "+detail)
+	}
+
 	if f.Remediation != "" {
 		r.print(colorGray, "           ")
 		r.print(colorGreen, "Fix: ")

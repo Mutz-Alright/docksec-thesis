@@ -208,6 +208,20 @@ func (r *JUnitReporter) buildFailureContent(f *finding.Finding) string {
 		)
 	}
 
+	for _, evidence := range f.Evidence {
+		content += fmt.Sprintf("Evidence: %s", evidence.Kind)
+		if evidence.SecretType != "" {
+			content += " " + evidence.SecretType
+		}
+		if evidence.Detector != "" {
+			content += ": " + evidence.Detector
+		}
+		if evidence.VariableName != "" {
+			content += " (variable " + evidence.VariableName + ")"
+		}
+		content += "\n"
+	}
+
 	return content
 }
 

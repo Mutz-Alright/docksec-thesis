@@ -27,7 +27,11 @@ package analyzer
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
 	"os"
+	"sort"
 	"strings"
 
 	"github.com/moby/buildkit/frontend/dockerfile/parser"
@@ -74,7 +78,11 @@ func (a *DockerfileAnalyzer) Analyze(
 	findings = append(findings, a.checkUserInstruction(target, result.AST)...)
 	findings = append(findings, a.checkHealthcheck(target, result.AST)...)
 	findings = append(findings, a.checkAddInstruction(target, result.AST)...)
-	findings = append(findings, a.checkSecrets(target, result.AST)...)
+	secretFindings, err := a.checkSecrets(target, result.AST)
+	if err != nil {
+		return nil, err
+	}
+	findings = append(findings, secretFindings...)
 	findings = append(findings, a.checkLatestTag(target, result.AST)...)
 	findings = append(findings, a.checkCurlPipe(target, result.AST)...)
 	findings = append(findings, a.checkSudo(target, result.AST)...)
@@ -222,7 +230,7 @@ func (a *DockerfileAnalyzer) checkAddInstruction(
 func (a *DockerfileAnalyzer) checkSecrets(
 	target finding.Target,
 	ast *parser.Node,
-) finding.Collection {
+) (finding.Collection, error) {
 	var findings finding.Collection
 
 	for _, node := range ast.Children {
@@ -232,10 +240,13 @@ func (a *DockerfileAnalyzer) checkSecrets(
 		}
 
 		line := getFullLine(node)
+		varName := ""
+		varValue := ""
+		nameEvidence := finding.Evidence{}
+		sensitiveName := false
+		nameStart, valueStart, valueEnd := -1, -1, -1
 
 		if cmd == "ENV" || cmd == "ARG" {
-			varName := ""
-			varValue := ""
 			if node.Next != nil {
 				parts := strings.SplitN(node.Next.Value, "=", 2)
 				varName = parts[0]
@@ -243,17 +254,17 @@ func (a *DockerfileAnalyzer) checkSecrets(
 					varValue = parts[1]
 				}
 			}
-			if rules.IsSensitiveEnvName(varName) {
-				control, _ := benchmark.Get("4.10")
-				loc := &finding.Location{Path: a.path, Line: node.StartLine}
-				f := finding.New("CIS-4.10", "Sensitive variable in "+cmd+": "+varName, finding.SeverityHigh, target).
-					WithDescription(control.Description).
-					WithCategory(string(CategoryDockerfile)).
-					WithLocation(loc).
-					WithRemediation(control.Remediation).
-					WithReferences(control.References...).
-					WithCISControl(control.ToCISControl())
-				findings = append(findings, f)
+			sensitiveName = rules.IsSensitiveEnvName(varName)
+			if sensitiveName {
+				nameStart, valueStart, valueEnd = dockerfileVariableSpans(line, cmd, node.Next.Value, varName)
+				if nameStart >= 0 {
+					nameEvidence = finding.Evidence{
+						Kind:         "sensitive_name",
+						LogicalStart: nameStart,
+						LogicalEnd:   nameStart + len(varName),
+						VariableName: varName,
+					}
+				}
 			}
 
 			if varValue != "" &&
@@ -272,22 +283,150 @@ func (a *DockerfileAnalyzer) checkSecrets(
 			}
 		}
 
-		secrets := rules.DetectSecrets(line)
-		for _, secret := range secrets {
-			control, _ := benchmark.Get("4.10")
+		type occurrenceKey struct {
+			secretType rules.SecretType
+			start      int
+			end        int
+		}
+		type occurrence struct {
+			key       occurrenceKey
+			detectors []string
+			seen      map[string]struct{}
+		}
+		occurrences := make(map[occurrenceKey]*occurrence)
+		for _, secret := range rules.SecretPatterns {
+			if secret.SpanGroup < 0 || secret.SpanGroup > secret.Pattern.NumSubexp() {
+				return nil, fmt.Errorf("secret detector %q has invalid SpanGroup %d (regex has %d capture groups)", secret.Description, secret.SpanGroup, secret.Pattern.NumSubexp())
+			}
+			for _, submatches := range secret.Pattern.FindAllStringSubmatchIndex(line, -1) {
+				span, err := secretOccurrenceSpan(submatches, secret.SpanGroup, secret.Pattern.NumSubexp())
+				if err != nil {
+					return nil, fmt.Errorf("secret detector %q: %w", secret.Description, err)
+				}
+				key := occurrenceKey{secret.Type, span[0], span[1]}
+				occurrenceMatch := occurrences[key]
+				if occurrenceMatch == nil {
+					occurrenceMatch = &occurrence{key: key, seen: make(map[string]struct{})}
+					occurrences[key] = occurrenceMatch
+				}
+				detectorHash := sha256.Sum256([]byte(
+					string(secret.Type) + "|" + secret.Description + "|" + secret.Pattern.String(),
+				))
+				detector := secret.Description + "-" + hex.EncodeToString(detectorHash[:8])
+				if _, exists := occurrenceMatch.seen[detector]; !exists {
+					occurrenceMatch.seen[detector] = struct{}{}
+					occurrenceMatch.detectors = append(occurrenceMatch.detectors, detector)
+				}
+			}
+		}
+		ordered := make([]*occurrence, 0, len(occurrences))
+		for _, match := range occurrences {
+			ordered = append(ordered, match)
+		}
+		sort.Slice(ordered, func(i, j int) bool {
+			if ordered[i].key.start != ordered[j].key.start {
+				return ordered[i].key.start < ordered[j].key.start
+			}
+			if ordered[i].key.end != ordered[j].key.end {
+				return ordered[i].key.end < ordered[j].key.end
+			}
+			return ordered[i].key.secretType < ordered[j].key.secretType
+		})
+
+		control, _ := benchmark.Get("4.10")
+		hasRelatedSecret := false
+		for _, match := range ordered {
+			if valueStart >= 0 && match.key.start >= valueStart && match.key.end <= valueEnd {
+				hasRelatedSecret = true
+				break
+			}
+		}
+		if sensitiveName && !hasRelatedSecret {
 			loc := &finding.Location{Path: a.path, Line: node.StartLine}
-			f := finding.New("CIS-4.10", "Potential "+string(secret.Type)+" detected in Dockerfile", finding.SeverityHigh, target).
-				WithDescription(secret.Description + ". " + control.Description).
+			f := finding.New("CIS-4.10", "Sensitive variable in "+cmd+": "+varName, finding.SeverityHigh, target).
+				WithDescription("Variable name suggests sensitive data; the value was not confirmed as a credential. " + control.Description).
 				WithCategory(string(CategoryDockerfile)).
 				WithLocation(loc).
 				WithRemediation(control.Remediation).
 				WithReferences(control.References...).
 				WithCISControl(control.ToCISControl())
+			if nameStart >= 0 {
+				f.WithOccurrenceIdentity("sensitive_name", "", nameEvidence.LogicalStart, nameEvidence.LogicalEnd).WithEvidence(nameEvidence)
+			}
 			findings = append(findings, f)
 		}
+		for _, match := range ordered {
+			detectors := make([]finding.Evidence, 0, len(match.detectors)+1)
+			if sensitiveName && valueStart >= 0 && match.key.start >= valueStart && match.key.end <= valueEnd {
+				detectors = append(detectors, nameEvidence)
+			}
+			for _, detector := range match.detectors {
+				detectors = append(detectors, finding.Evidence{
+					Kind:         "pattern_match",
+					Detector:     detector,
+					SecretType:   string(match.key.secretType),
+					LogicalStart: match.key.start,
+					LogicalEnd:   match.key.end,
+				})
+			}
+			loc := &finding.Location{Path: a.path, Line: node.StartLine}
+			f := finding.New("CIS-4.10", "Potential "+string(match.key.secretType)+" detected in Dockerfile", finding.SeverityHigh, target).
+				WithDescription(strings.Join(match.detectors, "; ")+". "+control.Description).
+				WithCategory(string(CategoryDockerfile)).
+				WithLocation(loc).
+				WithOccurrenceIdentity("pattern_match", string(match.key.secretType), match.key.start, match.key.end).
+				WithEvidence(detectors...).
+				WithRemediation(control.Remediation).
+				WithReferences(control.References...).
+				WithCISControl(control.ToCISControl())
+			findings = append(findings, f)
+		}
+
 	}
 
-	return findings
+	return findings, nil
+}
+
+func secretOccurrenceSpan(submatches []int, group, groupCount int) ([]int, error) {
+	if group < 0 || group > groupCount {
+		return nil, fmt.Errorf("SpanGroup must be 0 (full match) or a 1-based capture index <= %d; got %d", groupCount, group)
+	}
+	if len(submatches) < 2 {
+		return nil, fmt.Errorf("regex match has no full-match span")
+	}
+	if group == 0 {
+		return submatches[:2], nil
+	}
+	start, end := submatches[group*2], submatches[group*2+1]
+	if start < 0 || end < 0 {
+		return nil, fmt.Errorf("SpanGroup %d did not participate in the regex match", group)
+	}
+	return submatches[group*2 : group*2+2], nil
+}
+
+func dockerfileVariableSpans(line, instruction, token, name string) (nameStart, valueStart, valueEnd int) {
+	nameStart, valueStart, valueEnd = -1, -1, -1
+	instructionStart := strings.IndexFunc(line, func(r rune) bool { return r != ' ' && r != '\t' && r != '\r' && r != '\n' })
+	if instructionStart < 0 || instructionStart+len(instruction) > len(line) || !strings.EqualFold(line[instructionStart:instructionStart+len(instruction)], instruction) {
+		return nameStart, valueStart, valueEnd
+	}
+	tokenStart := instructionStart + len(instruction)
+	for tokenStart < len(line) && (line[tokenStart] == ' ' || line[tokenStart] == '\t') {
+		tokenStart++
+	}
+	if !strings.HasPrefix(line[tokenStart:], token) || (token != name && (!strings.HasPrefix(token, name) || len(token) <= len(name) || token[len(name)] != '=')) {
+		return nameStart, valueStart, valueEnd
+	}
+	tokenEnd := tokenStart + len(token)
+	if tokenEnd < len(line) && line[tokenEnd] != ' ' && line[tokenEnd] != '\t' && line[tokenEnd] != '\r' && line[tokenEnd] != '\n' {
+		return nameStart, valueStart, valueEnd
+	}
+	nameStart = tokenStart
+	if len(token) > len(name) && token[len(name)] == '=' {
+		valueStart = tokenStart + len(name) + 1
+		valueEnd = tokenEnd
+	}
+	return nameStart, valueStart, valueEnd
 }
 
 func (a *DockerfileAnalyzer) checkLatestTag(
