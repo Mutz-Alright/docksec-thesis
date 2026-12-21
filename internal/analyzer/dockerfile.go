@@ -247,16 +247,20 @@ func (a *DockerfileAnalyzer) checkSecrets(
 		nameStart, valueStart, valueEnd := -1, -1, -1
 
 		if cmd == "ENV" || cmd == "ARG" {
+			varToken := ""
 			if node.Next != nil {
-				parts := strings.SplitN(node.Next.Value, "=", 2)
-				varName = parts[0]
-				if len(parts) > 1 {
-					varValue = parts[1]
+				varName = node.Next.Value
+				varToken = varName
+				if node.Next.Next != nil {
+					varValue = node.Next.Next.Value
+					if node.Next.Next.Next != nil && node.Next.Next.Next.Value == "=" {
+						varToken += "=" + varValue
+					}
 				}
 			}
 			sensitiveName = rules.IsSensitiveEnvName(varName)
 			if sensitiveName {
-				nameStart, valueStart, valueEnd = dockerfileVariableSpans(line, cmd, node.Next.Value, varName)
+				nameStart, valueStart, valueEnd = dockerfileVariableSpans(line, cmd, varToken, varName)
 				if nameStart >= 0 {
 					nameEvidence = finding.Evidence{
 						Kind:         "sensitive_name",
@@ -406,6 +410,9 @@ func secretOccurrenceSpan(submatches []int, group, groupCount int) ([]int, error
 
 func dockerfileVariableSpans(line, instruction, token, name string) (nameStart, valueStart, valueEnd int) {
 	nameStart, valueStart, valueEnd = -1, -1, -1
+	if token != name && !strings.HasPrefix(token, name+"=") {
+		return nameStart, valueStart, valueEnd
+	}
 	instructionStart := strings.IndexFunc(line, func(r rune) bool { return r != ' ' && r != '\t' && r != '\r' && r != '\n' })
 	if instructionStart < 0 || instructionStart+len(instruction) > len(line) || !strings.EqualFold(line[instructionStart:instructionStart+len(instruction)], instruction) {
 		return nameStart, valueStart, valueEnd
@@ -414,19 +421,54 @@ func dockerfileVariableSpans(line, instruction, token, name string) (nameStart, 
 	for tokenStart < len(line) && (line[tokenStart] == ' ' || line[tokenStart] == '\t') {
 		tokenStart++
 	}
-	if !strings.HasPrefix(line[tokenStart:], token) || (token != name && (!strings.HasPrefix(token, name) || len(token) <= len(name) || token[len(name)] != '=')) {
+	lineEnd := len(strings.TrimRight(line, "\r\n"))
+	if !strings.HasPrefix(line[tokenStart:], name) || tokenStart+len(name) > lineEnd {
 		return nameStart, valueStart, valueEnd
 	}
-	tokenEnd := tokenStart + len(token)
-	if tokenEnd < len(line) && line[tokenEnd] != ' ' && line[tokenEnd] != '\t' && line[tokenEnd] != '\r' && line[tokenEnd] != '\n' {
-		return nameStart, valueStart, valueEnd
-	}
+	nameEnd := tokenStart + len(name)
 	nameStart = tokenStart
-	if len(token) > len(name) && token[len(name)] == '=' {
-		valueStart = tokenStart + len(name) + 1
-		valueEnd = tokenEnd
+	if nameEnd == lineEnd {
+		return nameStart, valueStart, valueEnd
+	}
+	if line[nameEnd] != '=' && line[nameEnd] != ' ' && line[nameEnd] != '\t' {
+		return nameStart, valueStart, valueEnd
+	}
+	if line[nameEnd] == '=' {
+		valueStart = nameEnd + 1
+		if valueStart < len(line) && (line[valueStart] == '\'' || line[valueStart] == '"') {
+			quote := line[valueStart]
+			valueStart++
+			valueEnd = dockerfileQuotedValueEnd(line, valueStart, quote)
+			if valueEnd < 0 {
+				return nameStart, -1, -1
+			}
+		} else {
+			valueEnd = valueStart
+			for valueEnd < len(line) && line[valueEnd] != ' ' && line[valueEnd] != '\t' && line[valueEnd] != '\r' && line[valueEnd] != '\n' {
+				valueEnd++
+			}
+		}
+	} else {
+		valueStart = nameEnd
+		for valueStart < len(line) && (line[valueStart] == ' ' || line[valueStart] == '\t') {
+			valueStart++
+		}
+		valueEnd = len(strings.TrimRight(line, "\r\n"))
 	}
 	return nameStart, valueStart, valueEnd
+}
+
+func dockerfileQuotedValueEnd(line string, valueStart int, quote byte) int {
+	for i := valueStart; i < len(line); i++ {
+		if quote == '"' && line[i] == '\\' {
+			i++
+			continue
+		}
+		if line[i] == quote {
+			return i
+		}
+	}
+	return -1
 }
 
 func (a *DockerfileAnalyzer) checkLatestTag(

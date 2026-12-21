@@ -133,6 +133,29 @@ func TestSensitiveNameMissingFromLogicalLineHasNoSpan(t *testing.T) {
 	require.Equal(t, -1, valueEnd)
 }
 
+func TestSensitiveARGNameWithoutDefaultHasSpan(t *testing.T) {
+	findings := cis410(analyzeDockerfileText(t, "FROM scratch\nARG API_TOKEN\n"))
+	require.Len(t, findings, 1)
+	require.Equal(t, "Sensitive variable in ARG: API_TOKEN", findings[0].Title)
+	require.True(t, findings[0].HasOccurrenceIdentity())
+	require.Equal(t, []finding.Evidence{{
+		Kind:         "sensitive_name",
+		LogicalStart: len("ARG "),
+		LogicalEnd:   len("ARG API_TOKEN"),
+		VariableName: "API_TOKEN",
+	}}, findings[0].Evidence)
+}
+
+func TestDockerfileVariableSpansKeepEscapedQuoteInValue(t *testing.T) {
+	line := `ARG API_TOKEN="first\"second"`
+	token := `API_TOKEN=first"second`
+	nameStart, valueStart, valueEnd := dockerfileVariableSpans(line, "ARG", token, "API_TOKEN")
+	require.Equal(t, len("ARG "), nameStart)
+	require.Equal(t, strings.Index(line, `"first`)+1, valueStart)
+	require.Equal(t, strings.LastIndex(line, `"`), valueEnd)
+	require.Equal(t, `first\"second`, line[valueStart:valueEnd])
+}
+
 func cis410(findings finding.Collection) finding.Collection {
 	var result finding.Collection
 	for _, item := range findings {
