@@ -12,7 +12,7 @@ driver, and cgroup driver. Each check maps to a specific CIS Section
 
 Key exports:
   DaemonAnalyzer - implements Analyzer for the Docker daemon
-  NewDaemonAnalyzer - constructor taking a docker.Client
+  NewDaemonAnalyzer - constructor taking a Docker Info client
 
 Connects to:
   analyzer.go - implements Analyzer interface, uses CategoryDaemon
@@ -28,15 +28,19 @@ import (
 	"strings"
 
 	"github.com/CarterPerez-dev/docksec/internal/benchmark"
-	"github.com/CarterPerez-dev/docksec/internal/docker"
 	"github.com/CarterPerez-dev/docksec/internal/finding"
+	"github.com/docker/docker/api/types/system"
 )
 
-type DaemonAnalyzer struct {
-	client *docker.Client
+type daemonInfoClient interface {
+	Info(context.Context) (system.Info, error)
 }
 
-func NewDaemonAnalyzer(client *docker.Client) *DaemonAnalyzer {
+type DaemonAnalyzer struct {
+	client daemonInfoClient
+}
+
+func NewDaemonAnalyzer(client daemonInfoClient) *DaemonAnalyzer {
 	return &DaemonAnalyzer{client: client}
 }
 
@@ -47,6 +51,7 @@ func (a *DaemonAnalyzer) Name() string {
 func (a *DaemonAnalyzer) Analyze(
 	ctx context.Context,
 ) (finding.Collection, error) {
+	// Info supplies both existing daemon checks and the AuthZ CVE inputs.
 	info, err := a.client.Info(ctx)
 	if err != nil {
 		return nil, err
@@ -84,6 +89,9 @@ func (a *DaemonAnalyzer) Analyze(
 		findings,
 		a.checkCgroupDriver(target, info.CgroupDriver)...,
 	)
+	if len(info.Plugins.Authorization) > 0 {
+		findings = append(findings, checkAuthZCVEs(target, info.ServerVersion)...)
+	}
 
 	return findings, nil
 }
